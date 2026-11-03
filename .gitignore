@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+data/cases.db
+data/mailbox.json
+data/ground_truth.json
