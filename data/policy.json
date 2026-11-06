@@ -1,0 +1,13 @@
+{
+  "user_name": "Chinmay",
+  "user_email": "chinmay.student@example.edu",
+  "keep_categories": ["banking", "government", "college"],
+  "keep_domains": ["hdfcbank.example", "uidai.gov.example", "iit.edu.example"],
+  "approved_details": {
+    "name": "Chinmay",
+    "email": "chinmay.student@example.edu"
+  },
+  "max_followups_per_company": 2,
+  "max_emails_per_day": 50,
+  "max_run_seconds": 120
+}
