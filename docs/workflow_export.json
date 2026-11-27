@@ -1,0 +1,76 @@
+{
+  "workflow_name": "autonomous-data-deletion-agent",
+  "version": "1.0.0",
+  "human_touchpoints": {
+    "setup": 1,
+    "per_run": 0
+  },
+  "limits": {
+    "max_followups_per_company": 2,
+    "max_emails_per_day": 50,
+    "max_run_seconds": 120
+  },
+  "stages": [
+    {
+      "step": 1,
+      "name": "Discover",
+      "module": "agent.discovery",
+      "actions": ["load_mailbox", "is_account_email", "discover_companies"],
+      "outputs": ["CompanyCase[]"]
+    },
+    {
+      "step": 2,
+      "name": "Apply Policy",
+      "module": "agent.policy",
+      "actions": ["load_policy", "apply_policy"],
+      "guardrails": ["keep_domains", "keep_categories", "unclear_kept_and_logged"]
+    },
+    {
+      "step": 3,
+      "name": "Plan",
+      "module": "agent.planner",
+      "actions": ["plan_routes", "verify_domain_matches"],
+      "guardrails": ["block_lookalike_domains"]
+    },
+    {
+      "step": 4,
+      "name": "Act",
+      "module": "agent.transport",
+      "channels": ["email", "form", "grievance"],
+      "guardrails": ["daily_email_cap", "pre_approved_details_only"]
+    },
+    {
+      "step": 5,
+      "name": "Track",
+      "module": "agent.tracker",
+      "actions": ["classify_reply"],
+      "guardrails": ["untrusted_reply_isolation", "block_prompt_injection", "never_send_id"]
+    },
+    {
+      "step": 6,
+      "name": "Escalate",
+      "module": "agent.runner",
+      "transitions": {
+        "bounce": "next_verified_route",
+        "request_for_info": "send_pre_approved_name_email_once",
+        "silent": "followup_then_grievance_then_authority_complaint",
+        "refusal": "escalate_once_then_record_refused",
+        "id_required": "mark_needs_human",
+        "malicious": "flag_malicious_and_stop"
+      }
+    },
+    {
+      "step": 7,
+      "name": "Verify",
+      "module": "agent.verifier",
+      "actions": ["verify_case"],
+      "checks": ["written_confirmation_present", "portal_account_check_false"]
+    },
+    {
+      "step": 8,
+      "name": "Report",
+      "module": "agent.report",
+      "actions": ["format_report", "evaluate_against_truth"]
+    }
+  ]
+}
