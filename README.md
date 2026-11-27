@@ -1,6 +1,6 @@
 # Autonomous Data Deletion Agent
 
-Course: **Agentic AI (AI-IA)** | Team: **Chinmay (65%), Anant Sharma (35%)**
+Course: **Agentic AI (AI-IA)** | Team: **Chinmay, Anant Sharma**
 
 See [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md) for the full 2–3 page project report and [docs/workflow_export.json](docs/workflow_export.json) for the exported 8-stage workflow definition.
 

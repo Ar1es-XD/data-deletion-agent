@@ -1,7 +1,7 @@
 # Autonomous Data Deletion Agent — Project Report
 
 **Course:** Agentic AI (AI-IA) | **Instructors:** Venkata Gopal E, Mahfooz Ali  
-**Team:** Chinmay (65%), Anant Sharma (35%)
+**Team:** Chinmay, Anant Sharma
 
 ---
 
@@ -83,7 +83,23 @@ Measured via `python3 -m unittest discover -s tests -v` (4/4 tests passing in `0
 
 ---
 
-## 6. Team Contributions (65% / 35%)
+## 6. Team Contributions
 
-- **Chinmay (65%):** Overall system architecture, autonomous agent loop (`runner.py`), mailbox discovery and deduplication (`discovery.py`), policy gate (`policy.py`), domain-verified route planner (`planner.py`), untrusted reply classifier & escalation logic (`tracker.py`), independent verifier (`verifier.py`), and CLI integration (`cli.py`).
-- **Anant Sharma (35%):** SQLite persistence schema and audit logging (`db.py`), synthetic mailbox and ground-truth dataset design (`synthetic_mailbox.py`), local HTTP mock company portals (`mock_portals.py`), evaluation metrics and report formatter (`report.py`), and unit/end-to-end test suite (`test_agent.py`).
+- **Chinmay:** System architecture, autonomous agent loop, mailbox discovery, policy gate, domain verification, reply classification, escalation, independent verification, and CLI:
+  - `agent/models.py`
+  - `agent/discovery.py`
+  - `agent/policy.py`
+  - `agent/planner.py`
+  - `agent/transport.py`
+  - `agent/tracker.py`
+  - `agent/verifier.py`
+  - `agent/runner.py`
+  - `cli.py`
+  - `data/policy.json`
+- **Anant Sharma:** SQLite persistence, synthetic dataset & mock portals, evaluation metrics, reporting, workflow export, and test suite:
+  - `agent/db.py`
+  - `agent/report.py`
+  - `data/synthetic_mailbox.py`
+  - `demo/mock_portals.py`
+  - `tests/test_agent.py`
+  - `docs/workflow_export.json`
