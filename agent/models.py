@@ -30,6 +30,7 @@ class Policy:
     max_followups_per_company: int = 2
     max_emails_per_day: int = 50
     max_run_seconds: int = 120
+    max_llm_calls_per_run: int = 200
 
 
 @dataclass(slots=True)

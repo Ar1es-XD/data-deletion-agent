@@ -6,6 +6,7 @@ import json
 import urllib.request
 from typing import Any
 
+from agent.llm_tasks import LLMAssistant
 from agent.models import CompanyCase, DeletionRoute, Policy
 from demo.mock_portals import MockPortalState
 
@@ -61,10 +62,35 @@ def build_deletion_request_body(
 class Transport:
     """Dispatches deletion requests over email (mock responder) or HTTP web forms."""
 
-    def __init__(self, portal_state: MockPortalState | None = None, max_emails_per_day: int = 50) -> None:
+    def __init__(
+        self,
+        portal_state: MockPortalState | None = None,
+        max_emails_per_day: int = 50,
+        llm: LLMAssistant | None = None,
+    ) -> None:
         self.portal_state = portal_state
         self.max_emails_per_day = max_emails_per_day
         self.emails_sent_today = 0
+        self.llm = llm
+        self._draft_cache: dict[tuple[str, str], tuple[str, str] | None] = {}
+
+    def _compose(
+        self, case: CompanyCase, policy: Policy, is_followup: bool, is_escalation: bool, is_info_reply: bool
+    ) -> tuple[str, str]:
+        """Use an LLM draft when available and safe; otherwise the fixed template.
+
+        The info reply (which shares identity details) is always the fixed template.
+        """
+        if self.llm is not None and not is_info_reply:
+            kind = "escalation" if is_escalation else "followup" if is_followup else "request"
+            key = (case.company_id, kind)
+            if key not in self._draft_cache:
+                self._draft_cache[key] = self.llm.draft_request(case, policy, kind)
+            if self._draft_cache[key] is not None:
+                return self._draft_cache[key]  # type: ignore[return-value]
+        return build_deletion_request_body(
+            case, policy, is_followup=is_followup, is_escalation=is_escalation, is_info_reply=is_info_reply
+        )
 
     def send(
         self,
@@ -84,13 +110,7 @@ class Transport:
                 return {"type": "rate_limited", "reason": "max_emails_per_day reached"}
             self.emails_sent_today += 1
 
-        subject, body = build_deletion_request_body(
-            case,
-            policy,
-            is_followup=is_followup,
-            is_escalation=is_escalation,
-            is_info_reply=is_info_reply,
-        )
+        subject, body = self._compose(case, policy, is_followup, is_escalation, is_info_reply)
 
         if route.channel == "form":
             payload = json.dumps(

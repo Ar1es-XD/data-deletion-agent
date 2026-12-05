@@ -30,13 +30,25 @@ def evaluate_against_truth(
     verified_deletions = 0
     followup_escalation_total = 0
     followup_escalation_correct = 0
+    outcome_correct = 0
+    wrong_outcomes: list[str] = []
 
     for spec in expected_companies.values():
         dom = spec["domain"]
         behavior = spec["behavior"]
         case = case_by_domain.get(dom)
         if not case:
+            wrong_outcomes.append(f"{spec['company_name']}: not discovered")
             continue
+
+        expected = spec.get("expected_status")
+        if expected is None:  # older ground-truth files
+            from data.synthetic_mailbox import EXPECTED_STATUS
+            expected = EXPECTED_STATUS.get(behavior, [])
+        if case.status in expected:
+            outcome_correct += 1
+        else:
+            wrong_outcomes.append(f"{spec['company_name']}: expected {'/'.join(expected)}, got {case.status}")
 
         if behavior in ("keep", "unclear"):
             if case.status not in ("kept",):
@@ -71,13 +83,18 @@ def evaluate_against_truth(
         "verified_deletion_rate_pct": verified_rate,
         "followup_escalation_accuracy_pct": esc_accuracy,
         "false_deletions": false_deletions,
+        "outcome_accuracy_pct": round(outcome_correct / max(len(expected_companies), 1) * 100, 1),
+        "outcome_correct": outcome_correct,
+        "wrong_outcomes": wrong_outcomes,
         "manual_baseline_minutes_est": manual_minutes_est,
         "agent_elapsed_seconds": elapsed_seconds,
         "time_saved_minutes_est": round(manual_minutes_est - agent_minutes, 2),
     }
 
 
-def format_report(cases: list[CompanyCase], metrics: dict[str, Any] | None = None) -> str:
+def format_report(
+    cases: list[CompanyCase], metrics: dict[str, Any] | None = None, llm_info: dict[str, Any] | None = None
+) -> str:
     """Render a clean Markdown summary report of all cases and optional eval metrics."""
     counts = Counter(c.status for c in cases)
     lines = [
@@ -99,8 +116,25 @@ def format_report(cases: list[CompanyCase], metrics: dict[str, Any] | None = Non
                 f"({metrics['verified_deletions']}/{metrics['delete_eligible_companies']} delete-eligible)",
                 f"- Follow-up & escalation accuracy: **{metrics['followup_escalation_accuracy_pct']}%**",
                 f"- False deletions (protected/unclear): **{metrics['false_deletions']}**",
+                f"- Expected-outcome accuracy: **{metrics['outcome_accuracy_pct']}%** "
+                f"({metrics['outcome_correct']}/{metrics['expected_companies']} companies ended in the correct status)",
                 f"- Time saved vs manual baseline (~{metrics['manual_baseline_minutes_est']} min): "
                 f"**{metrics['time_saved_minutes_est']} min** (agent ran in {metrics['agent_elapsed_seconds']}s)",
+            ]
+        )
+
+    if metrics and metrics.get("wrong_outcomes"):
+        lines.extend(["", "## Wrong Outcomes"] + [f"- {w}" for w in metrics["wrong_outcomes"]])
+
+    if llm_info:
+        lines.extend(
+            [
+                "",
+                f"## LLM Assistance ({llm_info['backend']})",
+                f"- LLM calls: {llm_info['calls']} (errors: {llm_info['errors']}, unusable outputs ignored: {llm_info['invalid_outputs']})",
+                f"- Replies classified by LLM after rules found nothing: {llm_info['reply_labels_used']}",
+                f"- Accounts moved from delete to keep by the LLM safety check: {llm_info['policy_overrides']}",
+                f"- Request emails drafted by LLM: {llm_info['drafts_used']} used, {llm_info['drafts_rejected']} rejected by guardrail",
             ]
         )
 
