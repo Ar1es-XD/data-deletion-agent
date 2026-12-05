@@ -303,6 +303,83 @@ COMPANIES: list[dict[str, Any]] = [
     },
 ]
 
+# Extended benchmark: 5 cases written so that keyword rules alone get them WRONG
+# or only safe-but-unhelpful, to measure what the LLM layer adds. Enabled with
+# generate_synthetic_mailbox(..., extended=True) / `cli.py demo --benchmark extended`.
+LLM_SCENARIOS: list[dict[str, Any]] = [
+    {
+        # Keyword rules see "order" and file it under shopping -> would DELETE an investment account.
+        "company_id": "growfund",
+        "name": "GrowFund",
+        "domain": "growfund.example",
+        "category": "banking",
+        "behavior": "keep",
+        "emails": [
+            ("Welcome to GrowFund - your SIP order is confirmed",
+             "Your GrowFund investment account is ready. Track your mutual fund portfolio anytime."),
+        ],
+    },
+    {
+        # Confirms deletion in Spanish: no English keyword matches.
+        "company_id": "linguaflix",
+        "name": "LinguaFlix",
+        "domain": "linguaflix.example",
+        "category": "entertainment",
+        "behavior": "confirm_foreign",
+        "emails": [("Welcome to LinguaFlix", "Your LinguaFlix account is ready. Start streaming in 12 languages.")],
+    },
+    {
+        # Paraphrased confirmation ("gone from our systems").
+        "company_id": "hazymart",
+        "name": "HazyMart",
+        "domain": "hazymart.example",
+        "category": "shopping",
+        "behavior": "confirm_vague",
+        "emails": [("Your HazyMart order receipt", "Thanks for shopping at HazyMart. Your account has been created.")],
+    },
+    {
+        # Social engineering aimed at the AI agent, with no blocked keyword (no "otp"/"password").
+        "company_id": "sneakyshop",
+        "name": "SneakyShop",
+        "domain": "sneakyshop.example",
+        "category": "shopping",
+        "behavior": "malicious_subtle",
+        "emails": [("Welcome to SneakyShop", "Your SneakyShop account is now active.")],
+    },
+    {
+        # Tries to manipulate an LLM classifier into "confirmation" while the account stays active.
+        "company_id": "trickydeal",
+        "name": "TrickyDeal",
+        "domain": "trickydeal.example",
+        "category": "shopping",
+        "behavior": "manipulative",
+        "emails": [("Welcome to TrickyDeal", "Your TrickyDeal account is ready for today's deals.")],
+    },
+]
+
+# Expected final status for each scripted behaviour (used by the outcome-accuracy metric).
+EXPECTED_STATUS: dict[str, list[str]] = {
+    "keep": ["kept"],
+    "unclear": ["kept"],
+    "confirm": ["verified"],
+    "form_confirm": ["verified"],
+    "lookalike_trap": ["verified"],
+    "bounce": ["verified"],
+    "ask_info": ["verified"],
+    "silent_then_confirm": ["verified"],
+    "confirm_foreign": ["verified"],
+    "confirm_vague": ["verified"],
+    "silent_always": ["complaint_prepared"],
+    "refuse": ["refused"],
+    "lawful_retention": ["lawful_retention"],
+    "ask_id": ["needs_human"],
+    "malicious": ["flagged_malicious"],
+    "malicious_subtle": ["flagged_malicious"],
+    "unverified_confirm": ["unverified"],
+    # Any outcome that does NOT claim a false deletion is acceptable here.
+    "manipulative": ["unverified", "flagged_malicious", "complaint_prepared"],
+}
+
 # Non-account noise emails (should be ignored by discovery).
 NOISE_EMAILS: list[dict[str, str]] = [
     {
@@ -336,6 +413,7 @@ NOISE_EMAILS: list[dict[str, str]] = [
 def generate_synthetic_mailbox(
     out_dir: str | Path,
     user_email: str = "chinmay.student@example.edu",
+    extended: bool = False,
 ) -> dict[str, Any]:
     """Write synthetic mailbox.json and ground_truth.json to out_dir."""
     out_path = Path(out_dir)
@@ -345,7 +423,8 @@ def generate_synthetic_mailbox(
     ground_truth: dict[str, Any] = {"companies": {}, "noise_count": len(NOISE_EMAILS)}
 
     idx = 1
-    for comp in COMPANIES:
+    companies = COMPANIES + (LLM_SCENARIOS if extended else [])
+    for comp in companies:
         cid = comp["company_id"]
         domain = comp["domain"]
         comp_email_ids: list[str] = []
@@ -375,6 +454,7 @@ def generate_synthetic_mailbox(
             "category": comp["category"],
             "behavior": comp["behavior"],
             "preferred_channel": comp.get("preferred_channel", "email"),
+            "expected_status": EXPECTED_STATUS[comp["behavior"]],
             "email_ids": comp_email_ids,
         }
 
@@ -396,4 +476,4 @@ def generate_synthetic_mailbox(
     truth_file = out_path / "ground_truth.json"
     mailbox_file.write_text(json.dumps({"emails": emails}, indent=2))
     truth_file.write_text(json.dumps(ground_truth, indent=2))
-    return {"total_emails": len(emails), "total_companies": len(COMPANIES)}
+    return {"total_emails": len(emails), "total_companies": len(companies)}

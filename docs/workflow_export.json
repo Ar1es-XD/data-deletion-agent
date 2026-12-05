@@ -1,6 +1,6 @@
 {
   "workflow_name": "autonomous-data-deletion-agent",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "human_touchpoints": {
     "setup": 1,
     "per_run": 0
@@ -8,43 +8,78 @@
   "limits": {
     "max_followups_per_company": 2,
     "max_emails_per_day": 50,
-    "max_run_seconds": 120
+    "max_run_seconds": 300,
+    "max_llm_calls_per_run": 200
   },
   "stages": [
     {
       "step": 1,
       "name": "Discover",
       "module": "agent.discovery",
-      "actions": ["load_mailbox", "is_account_email", "discover_companies"],
-      "outputs": ["CompanyCase[]"]
+      "actions": [
+        "load_mailbox",
+        "is_account_email",
+        "discover_companies"
+      ],
+      "outputs": [
+        "CompanyCase[]"
+      ]
     },
     {
       "step": 2,
       "name": "Apply Policy",
       "module": "agent.policy",
-      "actions": ["load_policy", "apply_policy"],
-      "guardrails": ["keep_domains", "keep_categories", "unclear_kept_and_logged"]
+      "actions": [
+        "load_policy",
+        "apply_policy"
+      ],
+      "guardrails": [
+        "keep_domains",
+        "keep_categories",
+        "unclear_kept_and_logged",
+        "llm_one_way_keep_check"
+      ]
     },
     {
       "step": 3,
       "name": "Plan",
       "module": "agent.planner",
-      "actions": ["plan_routes", "verify_domain_matches"],
-      "guardrails": ["block_lookalike_domains"]
+      "actions": [
+        "plan_routes",
+        "verify_domain_matches"
+      ],
+      "guardrails": [
+        "block_lookalike_domains"
+      ]
     },
     {
       "step": 4,
       "name": "Act",
       "module": "agent.transport",
-      "channels": ["email", "form", "grievance"],
-      "guardrails": ["daily_email_cap", "pre_approved_details_only"]
+      "channels": [
+        "email",
+        "form",
+        "grievance"
+      ],
+      "guardrails": [
+        "daily_email_cap",
+        "pre_approved_details_only",
+        "llm_draft_dlp_check"
+      ]
     },
     {
       "step": 5,
       "name": "Track",
       "module": "agent.tracker",
-      "actions": ["classify_reply"],
-      "guardrails": ["untrusted_reply_isolation", "block_prompt_injection", "never_send_id"]
+      "actions": [
+        "classify_reply"
+      ],
+      "guardrails": [
+        "untrusted_reply_isolation",
+        "block_prompt_injection",
+        "never_send_id",
+        "llm_fallback_fixed_labels"
+      ]
     },
     {
       "step": 6,
@@ -63,14 +98,54 @@
       "step": 7,
       "name": "Verify",
       "module": "agent.verifier",
-      "actions": ["verify_case"],
-      "checks": ["written_confirmation_present", "portal_account_check_false"]
+      "actions": [
+        "verify_case"
+      ],
+      "checks": [
+        "written_confirmation_present",
+        "portal_account_check_false"
+      ]
     },
     {
       "step": 8,
       "name": "Report",
       "module": "agent.report",
-      "actions": ["format_report", "evaluate_against_truth"]
+      "actions": [
+        "format_report",
+        "evaluate_against_truth"
+      ]
     }
-  ]
+  ],
+  "llm_layer": {
+    "module": "agent.llm, agent.llm_tasks",
+    "optional": true,
+    "providers": [
+      "mock",
+      "openai",
+      "groq",
+      "gemini",
+      "ollama"
+    ],
+    "principle": "LLM advises, deterministic code decides; every LLM failure falls back to rules",
+    "uses": [
+      {
+        "stage": 2,
+        "name": "policy_safety_check",
+        "rule": "one-way: may move delete->keep, never keep->delete",
+        "min_confidence": 0.7
+      },
+      {
+        "stage": 4,
+        "name": "draft_request",
+        "guardrail": "check_outgoing_message (no extra emails, long numbers, links, secrets; must name all accounts)",
+        "fallback": "fixed template",
+        "never_for": "info reply with identity details"
+      },
+      {
+        "stage": 5,
+        "name": "classify_reply_fallback",
+        "rule": "only when keyword rules return no_useful_answer; fixed label set; min_confidence 0.6; confirmations still require stage-7 verification"
+      }
+    ]
+  }
 }
